@@ -192,3 +192,12 @@ def test_the_pipeline_config_hands_the_steer_config_to_the_engine_only(tmp_path:
     assert steered.resolve_steer_targets() == TARGETS
     assert plain.resolve_steer_targets() is None
 
+
+def test_a_vector_file_may_key_its_layers_by_string(tmp_path: Path) -> None:
+    generator = torch.Generator().manual_seed(0)
+    path = tmp_path / "vec.pt"
+    torch.save({"v": {str(LAYER_INDEX): {t: torch.randn(HIDDEN_SIZE, generator=generator) for t in TARGETS}}, "nbar": {str(LAYER_INDEX): 31.25}}, path)
+    spec = read_steer_spec(str(write_config(tmp_path, path)))
+    steering = Steering(spec, hidden_size=HIDDEN_SIZE, num_layers=NUM_LAYERS, max_batch_size=2, device=torch.device("cpu"))
+    assert steering.targets == TARGETS
+

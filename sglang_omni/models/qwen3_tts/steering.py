@@ -135,12 +135,14 @@ class Steering:
         else:
             pass
         vector_file = torch.load(spec.vectors_path, map_location="cpu", weights_only=True)
-        layer_vectors = vector_file["v"].get(spec.layer_index)
-        if layer_vectors is None:
+        # note (uploading): a vector file keys its layers by int or by their decimal string; both name the same layer.
+        layer_vectors = {int(layer): vectors for layer, vectors in vector_file["v"].items()}.get(spec.layer_index)
+        mean_hidden_norms = {int(layer): float(norm) for layer, norm in vector_file["nbar"].items()}
+        if layer_vectors is None or spec.layer_index not in mean_hidden_norms:
             raise SteerConfigError(f"steer vectors {spec.vectors_path}: no layer {spec.layer_index}")
         else:
             pass
-        mean_hidden_norm = float(vector_file["nbar"][spec.layer_index])
+        mean_hidden_norm = mean_hidden_norms[spec.layer_index]
         directions = [torch.zeros(hidden_size, dtype=torch.float32)]
         self.target_index: dict[str, int] = {}
         for target in spec.targets:
