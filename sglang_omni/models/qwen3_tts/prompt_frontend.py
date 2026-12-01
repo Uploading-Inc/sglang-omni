@@ -27,6 +27,7 @@ from sglang_omni.models.qwen3_tts.sglang_model import (
 from sglang_omni.models.qwen3_tts.speaker_encoder_cuda_graph import (
     Qwen3TTSSpeakerEncoderCudaGraphRunner,
 )
+from sglang_omni.models.qwen3_tts.steering import Steering
 
 if TYPE_CHECKING:
     from qwen_tts.core.models.configuration_qwen3_tts import (
@@ -94,6 +95,8 @@ class Qwen3TTSPromptFrontend(Qwen3TTSPromptBuilderMixin, nn.Module):
         self.config = config
         self.vocab_size = config.vocab_size
         self.tts_model_type = root_config.tts_model_type
+        # note (uploading): steering belongs to the engine's talker; a standalone frontend never resolves a target.
+        self.steering: Steering | None = None
         self.speaker_encoder_sample_rate = (
             root_config.speaker_encoder_config.sample_rate
         )

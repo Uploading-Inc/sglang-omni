@@ -79,6 +79,7 @@ class TTSParams(RequiredTTSParams, total=False):
     task_type: str
     language: str
     instructions: str
+    steer_emotion: str
     ref_audio: str
     ref_text: str
     uploaded_voice_name: str
@@ -143,7 +144,9 @@ class SpeechRequestValidator:
         voice_store: "SpeakerSampleStore | None" = None,
         tts_batch_max_items: int = DEFAULT_TTS_BATCH_MAX_ITEMS,
         supported_speech_fields: frozenset[str] | None = None,
+        steer_targets: tuple[str, ...] | None = None,
     ) -> None:
+        self.steer_targets = steer_targets
         if tts_batch_max_items < 1:
             raise ValueError("tts_batch_max_items must be greater than 0")
         else:
@@ -361,6 +364,20 @@ class SpeechRequestValidator:
             param=INITIAL_CODEC_CHUNK_FRAMES_PARAM,
         )
         validate_non_negative_int(request.seed, param="seed")
+        if request.steer_emotion is None:
+            pass
+        elif self.steer_targets is None:
+            raise bad_request(
+                "steer_emotion is not available on this server: it was started without a steer config",
+                param="steer_emotion",
+            )
+        elif request.steer_emotion not in self.steer_targets:
+            raise bad_request(
+                f"steer_emotion must be one of: {', '.join(self.steer_targets)}",
+                param="steer_emotion",
+            )
+        else:
+            pass
         return updates
 
     def validate_custom_voice_request(
@@ -856,6 +873,7 @@ class SpeechRequestValidator:
             "task_type",
             "language",
             "instructions",
+            "steer_emotion",
             "ref_audio",
             "ref_text",
         ):
@@ -1056,6 +1074,10 @@ def build_tts_params(
         pass
     if request.instructions is not None:
         tts_params["instructions"] = request.instructions
+    else:
+        pass
+    if request.steer_emotion is not None:
+        tts_params["steer_emotion"] = request.steer_emotion
     else:
         pass
     if request.ref_audio is not None:

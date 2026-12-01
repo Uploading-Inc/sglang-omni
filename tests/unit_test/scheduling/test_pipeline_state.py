@@ -290,6 +290,7 @@ def test_tts_pipeline_state_round_trips_preserve_payload_fields() -> None:
                 language="en",
                 voice="voice",
                 instructions="fast",
+                steer_emotion="happy",
                 ref_audio={"path": "ref.wav"},
                 ref_text="ref",
                 uploaded_voice_name="uploaded",

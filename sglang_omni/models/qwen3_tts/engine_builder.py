@@ -31,6 +31,7 @@ from sglang_omni.models.qwen3_tts.reference_encoder_cuda_graph import (
     DEFAULT_QWEN3_TTS_REFERENCE_ENCODER_BUCKET_FRAMES,
 )
 from sglang_omni.models.qwen3_tts.request_builders import Qwen3TTSSGLangRequestData
+from sglang_omni.models.qwen3_tts.steering import read_steer_spec
 from sglang_omni.platforms import current_platform
 from sglang_omni.proto.request import StagePayload
 from sglang_omni.scheduling.engine_factory import (
@@ -157,7 +158,9 @@ class Qwen3TtsEngineBuilder(TtsEngineBuilder[Qwen3TTSSGLangRequestData]):
         leading_silence_mask_frames: int = (
             qwen3_stages.DEFAULT_LEADING_SILENCE_MASK_FRAMES
         ),
+        steer_config: str | None = None,
     ) -> None:
+        self.steer_spec = read_steer_spec(steer_config) if steer_config else None
         self.attn_implementation = attn_implementation
         self.prefill_coalesce_requests = prefill_coalesce_requests
         self.prefill_coalesce_wait_ms = prefill_coalesce_wait_ms
@@ -295,6 +298,11 @@ class Qwen3TtsEngineBuilder(TtsEngineBuilder[Qwen3TTSSGLangRequestData]):
         # note(ratish): the tokenizer and the predictor graphs live for the whole
         # process, so they are attached before sglang reads free memory for the pool.
         model = model_worker.model_runner.model
+        if self.steer_spec is not None:
+            model.configure_steering(self.steer_spec)
+            logger.info(f"Qwen3-TTS steering on: layer {self.steer_spec.layer_index}, targets {self.steer_spec.target_strengths}, vectors sha256 {self.steer_spec.vectors_sha256}")
+        else:
+            pass
         speech_tokenizer = qwen3_stages.load_qwen3_tts_tokenizer(
             checkpoint_dir,
             device=device,

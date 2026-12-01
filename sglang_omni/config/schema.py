@@ -1073,6 +1073,10 @@ class PipelineConfig(BaseModel):
     def resolve_custom_voice_config(self) -> CustomVoiceConfig | None:
         return None
 
+    def resolve_steer_targets(self) -> tuple[str, ...] | None:
+        """The steering targets a request may name, or None when the server does not steer."""
+        return None
+
     def supports_audio_translation(self) -> bool:
         """Return whether this pipeline can serve /v1/audio/translations."""
         return False

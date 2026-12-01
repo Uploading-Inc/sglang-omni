@@ -166,6 +166,7 @@ class Qwen3TTSSGLangRequestData(SGLangARRequestData):
     subtalker_sampling_seed: int = field(default_factory=new_qwen3_tts_sampling_seed)
     engine_start_s: float = 0.0
     decode_prep_epoch: int | None = None
+    steer_target_index: int = 0
 
 
 @dataclass
@@ -399,6 +400,7 @@ def build_qwen3_tts_state(
         or params.get("instructions")
         or params.get("instruct")
     )
+    steer_emotion = resolve_optional_text(tts_params.get("steer_emotion"))
     ref_audio = None
     ref_text = None
     x_vector_only_mode = False
@@ -502,6 +504,7 @@ def build_qwen3_tts_state(
         language=language,
         voice=voice,
         instructions=instructions,
+        steer_emotion=steer_emotion,
         ref_audio=ref_audio,
         ref_text=ref_text,
         uploaded_voice_name=resolve_optional_text(
@@ -1821,6 +1824,7 @@ def build_sglang_qwen3_tts_request(
         subtalker_top_p=subtalker.top_p,
         subtalker_top_k=subtalker.top_k,
         subtalker_sampling_seed=subtalker_sampling_seed,
+        steer_target_index=resolve_steer_target_index(model, state.steer_emotion),
         stream_codec_output=state.stream_codec_output,
         suppress_bootstrap_silence=state.suppress_bootstrap_silence,
         # note (luojiaxuan): only x-vector-only clones start cold; an ICL clone's
@@ -1835,6 +1839,15 @@ def build_sglang_qwen3_tts_request(
     data.input_embeds_are_projected = True
     data.stage_payload = payload
     return data
+
+
+def resolve_steer_target_index(model: PromptModel, steer_emotion: str | None) -> int:
+    if steer_emotion is None:
+        return 0
+    elif model.steering is None:
+        raise ValueError("steer_emotion needs a server started with a steer config")
+    else:
+        return model.steering.index_of(steer_emotion)
 
 
 def qwen3_tts_finish_reason(data: Qwen3TTSSGLangRequestData) -> str:

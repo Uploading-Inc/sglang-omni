@@ -22,6 +22,7 @@ from sglang_omni.config.runtime import (
     resolve_stage_typed_kwargs,
 )
 from sglang_omni.config.schema import stage_process_name
+from sglang_omni.models.qwen3_tts.steering import read_steer_spec
 from sglang_omni.platforms import current_platform
 from sglang_omni.serve.protocol import CreateSpeechRequest
 from sglang_omni.serve.server_warmup import warmup_tone_wav_bytes
@@ -45,6 +46,7 @@ class Qwen3TTSStageFactoryKwargs(TypedDict, total=False):
     followup_cuda_graph: bool
     async_decode: bool
     running_stream_count: int
+    steer_config: str
 
 
 class Qwen3TTSPipelineConfig(PipelineConfig):
@@ -72,6 +74,8 @@ class Qwen3TTSPipelineConfig(PipelineConfig):
     # preprocessing and vocoder decoding and disables the vocoder CUDA graphs,
     # reducing throughput.
     enable_deterministic_inference: bool = False
+    # note (uploading): per-request steering (steering.py) is off unless this names a steer config file.
+    steer_config: str | None = None
     stages: list[StageConfig] = [
         StageConfig(
             name="preprocessing",
@@ -115,6 +119,10 @@ class Qwen3TTSPipelineConfig(PipelineConfig):
         # loads its own prompt frontend and ships prepared tensors in the payload.
         if stage_name == "preprocessing" and self.preprocessing_in_own_process():
             kwargs["load_frontend"] = True
+        else:
+            pass
+        if stage_name == "tts_engine" and self.steer_config is not None:
+            kwargs["steer_config"] = self.steer_config
         else:
             pass
         if stage_name == "vocoder":
@@ -206,6 +214,12 @@ class Qwen3TTSPipelineConfig(PipelineConfig):
             **resolve_stage_typed_kwargs(engine_stage),
         }
         return load_qwen3_tts_checkpoint_config(engine_factory_kwargs["model_path"])
+
+    def resolve_steer_targets(self) -> tuple[str, ...] | None:
+        if self.steer_config is None:
+            return None
+        else:
+            return read_steer_spec(self.steer_config).targets
 
     def resolve_custom_voice_config(self) -> CustomVoiceConfig | None:
         checkpoint_config = self.load_engine_checkpoint_config()

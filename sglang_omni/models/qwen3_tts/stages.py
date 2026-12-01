@@ -373,6 +373,7 @@ def create_sglang_tts_engine_executor(
         DEFAULT_QWEN3_TTS_REFERENCE_ENCODER_BUCKET_FRAMES
     ),
     leading_silence_mask_frames: int = DEFAULT_LEADING_SILENCE_MASK_FRAMES,
+    steer_config: str | None = None,
 ) -> OmniScheduler[Qwen3TTSSGLangRequestData]:
     from sglang_omni.models.qwen3_tts.engine_builder import Qwen3TtsEngineBuilder
 
@@ -384,6 +385,7 @@ def create_sglang_tts_engine_executor(
             reference_encoder_cuda_graph_bucket_frames
         ),
         leading_silence_mask_frames=leading_silence_mask_frames,
+        steer_config=steer_config,
     ).build(
         model_path,
         device=device,

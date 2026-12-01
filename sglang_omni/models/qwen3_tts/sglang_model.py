@@ -57,6 +57,11 @@ from sglang_omni.models.qwen3_tts.sampling_kernels import (
 from sglang_omni.models.qwen3_tts.speaker_encoder_cuda_graph import (
     Qwen3TTSSpeakerEncoderCudaGraphRunner,
 )
+from sglang_omni.models.qwen3_tts.steering import (
+    SteerConfigError,
+    Steering,
+    SteerSpec,
+)
 from sglang_omni.platforms import current_platform
 from sglang_omni.platforms.device_graph import ReplayableGraph
 from sglang_omni.sampling.sampler_compile import (
@@ -369,6 +374,7 @@ class Qwen3TTSTalkerTextModel(nn.Module):
             dtype=self.codec_embedding.weight.dtype,
         )
         self.decode_feedback_embedding.weight.requires_grad_(False)
+        self.steering: Steering | None = None
 
     def get_input_embeddings(self) -> nn.Embedding:
         return self.codec_embedding
@@ -390,6 +396,7 @@ class Qwen3TTSTalkerTextModel(nn.Module):
 
         residual = None
         layers = self.layers
+        steering = self.steering if forward_batch.forward_mode.is_decode() else None
         for idx in range(self.start_layer, self.end_layer):
             hidden_states, residual = layers[idx](
                 positions=positions,
@@ -397,6 +404,10 @@ class Qwen3TTSTalkerTextModel(nn.Module):
                 forward_batch=forward_batch,
                 residual=residual,
             )
+            if steering is not None and idx == steering.layer_index:
+                hidden_states, residual = steering.apply(hidden_states, residual)
+            else:
+                pass
         if residual is None:
             return self.norm(hidden_states)
         else:
@@ -1158,6 +1169,22 @@ class Qwen3TTSTalker(Qwen3TTSPromptBuilderMixin, nn.Module):
         bind_default_weight_loaders(self)
         self.cached_params_dict = dict(self.named_parameters())
         self.sampler = None
+        self.steering: Steering | None = None
+
+    def configure_steering(self, spec: SteerSpec) -> None:
+        """Load the steering module before the decode graphs are captured, so they include it."""
+        if self.tts_model_type != "base":
+            raise SteerConfigError(f"steering needs a Base checkpoint, this one is {self.tts_model_type}")
+        else:
+            pass
+        self.steering = Steering(
+            spec,
+            hidden_size=int(self.config.hidden_size),
+            num_layers=len(self.model.layers),
+            max_batch_size=int(self.sub_temperature_tensor.shape[0]),
+            device=self.predictor_device,
+        )
+        self.model.steering = self.steering
 
     def prepare_decode_buffers(self, requests: list[SchedulerRequest]) -> None:
         batch_size = len(requests)
@@ -1240,6 +1267,10 @@ class Qwen3TTSTalker(Qwen3TTSPromptBuilderMixin, nn.Module):
             [sub_top_ps[row_idx] for row_idx in sample_rows],
             predictor_vocab_size,
         )
+        if self.steering is not None:
+            self.steering.stage([int(sched_req.data.steer_target_index) for sched_req in requests])
+        else:
+            pass
         self.sub_batch_size = batch_size
         self.sub_has_sampled_rows = bool(sample_rows)
         self.sub_has_argmax_rows = len(sample_rows) < batch_size

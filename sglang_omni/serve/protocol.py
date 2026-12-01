@@ -423,6 +423,7 @@ class CreateSpeechRequest(BaseModel):
     task_type: str | None = None  # e.g. "Base", "CustomVoice", "VoiceDesign"
     language: str | None = None
     instructions: str | None = None  # style/emotion instructions
+    steer_emotion: str | None = None  # a steering target of a server started with a steer config
 
     # Voice cloning parameters
     ref_audio: str | None = None  # path or URL to reference audio

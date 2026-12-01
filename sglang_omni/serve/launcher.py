@@ -686,6 +686,7 @@ async def run_server(
                     pipeline_config.supports_uploaded_voice_references()
                 ),
                 custom_voice_config=pipeline_config.resolve_custom_voice_config(),
+                steer_targets=pipeline_config.resolve_steer_targets(),
                 supports_audio_translation=(
                     pipeline_config.supports_audio_translation()
                 ),
