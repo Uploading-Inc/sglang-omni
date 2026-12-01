@@ -82,6 +82,9 @@ class PromptPredictorEmbeddings(nn.Module):
 class Qwen3TTSPromptFrontend(Qwen3TTSPromptBuilderMixin, nn.Module):
     """Talker-compatible prompt builder without the transformer stacks."""
 
+    # note (uploading): steering belongs to the engine's talker; a standalone frontend never resolves a target
+    steering: Steering | None = None
+
     def __init__(
         self,
         root_config: "Qwen3TTSConfig",
@@ -95,8 +98,6 @@ class Qwen3TTSPromptFrontend(Qwen3TTSPromptBuilderMixin, nn.Module):
         self.config = config
         self.vocab_size = config.vocab_size
         self.tts_model_type = root_config.tts_model_type
-        # note (uploading): steering belongs to the engine's talker; a standalone frontend never resolves a target.
-        self.steering: Steering | None = None
         self.speaker_encoder_sample_rate = (
             root_config.speaker_encoder_config.sample_rate
         )

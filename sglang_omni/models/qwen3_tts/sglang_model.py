@@ -345,6 +345,8 @@ class Qwen3TTSTalkerDecoderLayer(nn.Module):
 
 
 class Qwen3TTSTalkerTextModel(nn.Module):
+    # note (uploading): a class default, so a talker built without __init__ (test doubles) is an unsteered one
+    steering: Steering | None = None
     def __init__(self, config: "Qwen3TTSTalkerConfig", prefix: str = "") -> None:
         super().__init__()
         self.config = config
@@ -374,7 +376,6 @@ class Qwen3TTSTalkerTextModel(nn.Module):
             dtype=self.codec_embedding.weight.dtype,
         )
         self.decode_feedback_embedding.weight.requires_grad_(False)
-        self.steering: Steering | None = None
 
     def get_input_embeddings(self) -> nn.Embedding:
         return self.codec_embedding
@@ -975,6 +976,8 @@ class Qwen3TTSPromptBuilderMixin:
 class Qwen3TTSTalker(Qwen3TTSPromptBuilderMixin, nn.Module):
     """Qwen3-TTS Base talker with SGLang-managed KV cache for the main AR loop."""
 
+    steering: Steering | None = None
+
     def __init__(
         self,
         config: "Qwen3TTSConfig",
@@ -1169,7 +1172,6 @@ class Qwen3TTSTalker(Qwen3TTSPromptBuilderMixin, nn.Module):
         bind_default_weight_loaders(self)
         self.cached_params_dict = dict(self.named_parameters())
         self.sampler = None
-        self.steering: Steering | None = None
 
     def configure_steering(self, spec: SteerSpec) -> None:
         """Load the steering module before the decode graphs are captured, so they include it."""
