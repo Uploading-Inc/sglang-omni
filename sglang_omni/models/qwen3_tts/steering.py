@@ -10,6 +10,8 @@ from pathlib import Path
 
 import torch
 
+from sglang_omni.serve.protocol import SUPPORTED_TTS_LANGUAGES
+
 STEER_CONFIG_SCHEMA = "uploading.qwen3_tts.steer.v1"
 STEER_CONFIG_KEYS = frozenset({"schema", "vectors", "vectors_sha256", "layer", "targets", "note"})
 STEER_NORM_FLOOR = 1e-6
@@ -23,13 +25,14 @@ class SteerConfigError(ValueError):
 
 @dataclass(frozen=True, kw_only=True)
 class SteerSpec:
-    """A parsed steer config: the vector file, its pinned sha256, the layer and one strength per target."""
+    """A parsed steer config: the vector file, its pinned sha256, the layer, and per target a strength and the languages it serves."""
 
     config_path: str
     vectors_path: str
     vectors_sha256: str
     layer_index: int
     target_strengths: dict[str, float]
+    target_languages: dict[str, tuple[str, ...]]
 
     @property
     def targets(self) -> tuple[str, ...]:
@@ -64,14 +67,20 @@ def read_steer_spec(config_path: str) -> SteerSpec:
     else:
         pass
     target_strengths: dict[str, float] = {}
+    target_languages: dict[str, tuple[str, ...]] = {}
     for target, raw_target in raw_targets.items():
-        strength = raw_target.get("s") if isinstance(raw_target, dict) and set(raw_target) == {"s"} else None
+        is_entry = isinstance(raw_target, dict) and set(raw_target) == {"s", "languages"}
+        strength = raw_target["s"] if is_entry else None
+        languages = raw_target["languages"] if is_entry else None
         if not target or target != target.strip().lower():
             raise SteerConfigError(f"steer config {config_path}: target names are lowercase words, got {target!r}")
         elif isinstance(strength, bool) or not isinstance(strength, (int, float)) or not 0.0 < strength <= 1.0:
-            raise SteerConfigError(f"steer config {config_path}: target {target} must be {{\"s\": <strength in (0, 1]>}}")
+            raise SteerConfigError(f"steer config {config_path}: target {target} must be {{\"s\": <strength in (0, 1]>, \"languages\": [...]}}")
+        elif not isinstance(languages, list) or not languages or any(language not in SUPPORTED_TTS_LANGUAGES - {"Auto"} for language in languages):
+            raise SteerConfigError(f"steer config {config_path}: target {target} languages must name some of {sorted(SUPPORTED_TTS_LANGUAGES - {'Auto'})}")
         else:
             target_strengths[target] = float(strength)
+            target_languages[target] = tuple(languages)
     resolved_vectors_path = Path(vectors_path) if Path(vectors_path).is_absolute() else Path(config_path).parent / vectors_path
     return SteerSpec(
         config_path=config_path,
@@ -79,6 +88,7 @@ def read_steer_spec(config_path: str) -> SteerSpec:
         vectors_sha256=vectors_sha256,
         layer_index=layer_index,
         target_strengths=target_strengths,
+        target_languages=target_languages,
     )
 
 

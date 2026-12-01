@@ -225,7 +225,7 @@ def create_app(
     requires_uploaded_voice_for_named_voice: bool = False,
     supports_uploaded_voice_references: bool = True,
     custom_voice_config: CustomVoiceConfig | None = None,
-    steer_targets: tuple[str, ...] | None = None,
+    steer_targets: dict[str, tuple[str, ...]] | None = None,
     supports_audio_translation: bool = False,
     required_speech_reference_count: int | None = None,
     speech_reference_text_required: bool = False,
@@ -259,7 +259,7 @@ def create_app(
             lowered into backend reference-audio requests.
         custom_voice_config: Checkpoint speaker names and task type for CustomVoice.
             When present, reference inputs and uploaded-voice resolution are disabled.
-        steer_targets: The steering targets a speech request may name, or None when the server does not steer.
+        steer_targets: The steering targets a speech request may name, each with the languages it serves; None when the server does not steer.
         supports_audio_translation: Whether the configured pipeline supports
             ``/v1/audio/translations``.
         required_speech_reference_count: Exact reference count required before

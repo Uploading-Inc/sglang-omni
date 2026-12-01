@@ -1150,13 +1150,13 @@ def test_reference_list_rejects_outside_allowlist_bare_path(tmp_path: Path) -> N
     assert exc_info.value.param == "references.audio_path"
 
 
-STEER_TARGETS = ("angry", "happy", "sad", "surprised")
+STEER_TARGETS = {"angry": ("Chinese",), "happy": ("Chinese", "English"), "sad": ("Chinese",), "surprised": ("Chinese",)}
 
 
 def test_steer_emotion_is_refused_by_a_server_without_a_steer_config() -> None:
     service = SpeechRequestValidator(default_model="tts")
     with pytest.raises(SpeechAPIError) as exc_info:
-        service.parse_generation_request({"input": "hello", "steer_emotion": "happy"})
+        service.parse_generation_request({"input": "hello", "steer_emotion": "happy", "language": "Chinese"})
     assert exc_info.value.status_code == 400
     assert exc_info.value.param == "steer_emotion"
     assert "without a steer config" in exc_info.value.message
@@ -1166,7 +1166,7 @@ def test_steer_emotion_is_refused_by_a_server_without_a_steer_config() -> None:
 def test_an_unsupported_steer_emotion_is_refused_with_the_supported_set(steer_emotion: str) -> None:
     service = SpeechRequestValidator(default_model="tts", steer_targets=STEER_TARGETS)
     with pytest.raises(SpeechAPIError) as exc_info:
-        service.parse_generation_request({"input": "hello", "steer_emotion": steer_emotion})
+        service.parse_generation_request({"input": "hello", "steer_emotion": steer_emotion, "language": "Chinese"})
     assert exc_info.value.status_code == 400
     assert exc_info.value.message == "steer_emotion must be one of: angry, happy, sad, surprised"
 
@@ -1180,7 +1180,7 @@ def test_a_non_string_steer_emotion_is_refused() -> None:
 
 def test_a_supported_steer_emotion_reaches_the_engine_params() -> None:
     service = SpeechRequestValidator(default_model="tts", steer_targets=STEER_TARGETS)
-    prepared = service.parse_generation_request({"input": "hello", "steer_emotion": "sad", "instructions": "用伤心的语气说。"})
+    prepared = service.parse_generation_request({"input": "你好", "steer_emotion": "sad", "language": "chinese", "instructions": "用伤心的语气说。"})
     generate_request = service.build_generate_request(prepared.request, validate=False)
     assert generate_request.metadata["tts_params"]["steer_emotion"] == "sad"
 
@@ -1190,3 +1190,15 @@ def test_a_request_without_steer_emotion_carries_no_steering_param() -> None:
     prepared = service.parse_generation_request({"input": "hello"})
     generate_request = service.build_generate_request(prepared.request, validate=False)
     assert "steer_emotion" not in generate_request.metadata["tts_params"]
+
+
+@pytest.mark.parametrize(("steer_emotion", "language", "ok"), [("happy", "English", True), ("sad", "English", False), ("sad", None, False), ("sad", "Auto", False)])
+def test_a_steer_emotion_is_served_only_in_its_configured_languages(steer_emotion: str, language: str | None, ok: bool) -> None:
+    service = SpeechRequestValidator(default_model="tts", steer_targets=STEER_TARGETS)
+    payload = {"input": "hello", "steer_emotion": steer_emotion, **({"language": language} if language else {})}
+    if ok:
+        assert service.parse_generation_request(payload).request.steer_emotion == steer_emotion
+    else:
+        with pytest.raises(SpeechAPIError) as exc_info:
+            service.parse_generation_request(payload)
+        assert exc_info.value.status_code == 400 and exc_info.value.message == f"steer_emotion {steer_emotion} needs language one of: Chinese"

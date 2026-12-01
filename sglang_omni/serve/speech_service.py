@@ -144,7 +144,7 @@ class SpeechRequestValidator:
         voice_store: "SpeakerSampleStore | None" = None,
         tts_batch_max_items: int = DEFAULT_TTS_BATCH_MAX_ITEMS,
         supported_speech_fields: frozenset[str] | None = None,
-        steer_targets: tuple[str, ...] | None = None,
+        steer_targets: dict[str, tuple[str, ...]] | None = None,
     ) -> None:
         self.steer_targets = steer_targets
         if tts_batch_max_items < 1:
@@ -373,8 +373,13 @@ class SpeechRequestValidator:
             )
         elif request.steer_emotion not in self.steer_targets:
             raise bad_request(
-                f"steer_emotion must be one of: {', '.join(self.steer_targets)}",
+                f"steer_emotion must be one of: {', '.join(sorted(self.steer_targets))}",
                 param="steer_emotion",
+            )
+        elif updates.get("language") not in self.steer_targets[request.steer_emotion]:
+            raise bad_request(
+                f"steer_emotion {request.steer_emotion} needs language one of: {', '.join(self.steer_targets[request.steer_emotion])}",
+                param="language",
             )
         else:
             pass

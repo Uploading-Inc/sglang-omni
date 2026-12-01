@@ -215,11 +215,11 @@ class Qwen3TTSPipelineConfig(PipelineConfig):
         }
         return load_qwen3_tts_checkpoint_config(engine_factory_kwargs["model_path"])
 
-    def resolve_steer_targets(self) -> tuple[str, ...] | None:
+    def resolve_steer_targets(self) -> dict[str, tuple[str, ...]] | None:
         if self.steer_config is None:
             return None
         else:
-            return read_steer_spec(self.steer_config).targets
+            return read_steer_spec(self.steer_config).target_languages
 
     def resolve_custom_voice_config(self) -> CustomVoiceConfig | None:
         checkpoint_config = self.load_engine_checkpoint_config()

@@ -44,7 +44,12 @@ def write_config(directory: Path, vectors_path: Path, **overrides: object) -> Pa
         "vectors": vectors_path.name,
         "vectors_sha256": sha256_of_file(str(vectors_path)),
         "layer": LAYER_INDEX,
-        "targets": {"happy": {"s": 0.2}, "sad": {"s": 0.15}, "angry": {"s": 0.25}, "surprised": {"s": 0.2}},
+        "targets": {
+            "happy": {"s": 0.2, "languages": ["Chinese", "English"]},
+            "sad": {"s": 0.15, "languages": ["Chinese"]},
+            "angry": {"s": 0.25, "languages": ["Chinese"]},
+            "surprised": {"s": 0.2, "languages": ["Chinese"]},
+        },
     }
     config.update(overrides)
     path = directory / "steer.json"
@@ -73,6 +78,7 @@ def test_a_config_is_read_with_its_vector_path_beside_it(tmp_path: Path) -> None
     assert spec.layer_index == LAYER_INDEX
     assert spec.targets == TARGETS
     assert spec.target_strengths["sad"] == 0.15
+    assert spec.target_languages["happy"] == ("Chinese", "English") and spec.target_languages["sad"] == ("Chinese",)
 
 
 @pytest.mark.parametrize(
@@ -84,10 +90,14 @@ def test_a_config_is_read_with_its_vector_path_beside_it(tmp_path: Path) -> None
         ({"layer": -1}, "non-negative"),
         ({"layer": True}, "non-negative"),
         ({"targets": {}}, "at least one target"),
-        ({"targets": {"Happy": {"s": 0.2}}}, "lowercase"),
-        ({"targets": {"happy": {"s": 0.0}}}, "strength"),
-        ({"targets": {"happy": {"s": 1.5}}}, "strength"),
-        ({"targets": {"happy": {"s": 0.2, "layer": 3}}}, "strength"),
+        ({"targets": {"Happy": {"s": 0.2, "languages": ["Chinese"]}}}, "lowercase"),
+        ({"targets": {"happy": {"s": 0.0, "languages": ["Chinese"]}}}, "strength"),
+        ({"targets": {"happy": {"s": 1.5, "languages": ["Chinese"]}}}, "strength"),
+        ({"targets": {"happy": {"s": 0.2}}}, "strength"),
+        ({"targets": {"happy": {"s": 0.2, "languages": ["Chinese"], "layer": 3}}}, "strength"),
+        ({"targets": {"happy": {"s": 0.2, "languages": []}}}, "languages"),
+        ({"targets": {"happy": {"s": 0.2, "languages": ["zh"]}}}, "languages"),
+        ({"targets": {"happy": {"s": 0.2, "languages": ["Auto"]}}}, "languages"),
     ],
 )
 def test_a_bad_config_refuses(tmp_path: Path, override: dict[str, object], message: str) -> None:
@@ -121,7 +131,7 @@ def test_vectors_that_do_not_fit_the_talker_refuse(
 
 
 def test_a_target_without_a_vector_refuses(tmp_path: Path) -> None:
-    targets = {"happy": {"s": 0.2}, "neutral": {"s": 0.2}}
+    targets = {"happy": {"s": 0.2, "languages": ["Chinese"]}, "neutral": {"s": 0.2, "languages": ["Chinese"]}}
     spec = read_steer_spec(str(write_config(tmp_path, write_vectors(tmp_path), targets=targets)))
     with pytest.raises(SteerConfigError, match="no vector for neutral"):
         Steering(spec, hidden_size=HIDDEN_SIZE, num_layers=NUM_LAYERS, max_batch_size=2, device=torch.device("cpu"))
@@ -189,7 +199,7 @@ def test_the_pipeline_config_hands_the_steer_config_to_the_engine_only(tmp_path:
     assert steered.stage_factory_kwargs("tts_engine")["steer_config"] == config_path
     assert "steer_config" not in steered.stage_factory_kwargs("preprocessing")
     assert "steer_config" not in plain.stage_factory_kwargs("tts_engine")
-    assert steered.resolve_steer_targets() == TARGETS
+    assert steered.resolve_steer_targets() == {"angry": ("Chinese",), "happy": ("Chinese", "English"), "sad": ("Chinese",), "surprised": ("Chinese",)}
     assert plain.resolve_steer_targets() is None
 
 
