@@ -183,17 +183,16 @@ class Steering:
         else:
             return self.target_index[target]
 
-    def stage(self, target_indices: list[int]) -> None:
-        """Rows [0, n) take these targets; later rows (graph padding) none."""
-        if len(target_indices) > self.row_targets.shape[0]:
+    def stage(self, target_indices: list[int], pin_memory: bool = False) -> None:
+        """Rows [0, n) take these targets; later rows (graph padding) none. One host-to-device copy of the whole buffer,
+        from pinned memory and non-blocking when the device allows it, as the sampling buffers are staged."""
+        capacity = self.row_targets.shape[0]
+        if len(target_indices) > capacity:
             raise RuntimeError("Qwen3-TTS steering buffers are too small")
         else:
             pass
-        self.row_targets.zero_()
-        if any(target_indices):
-            self.row_targets[: len(target_indices)].copy_(torch.tensor(target_indices, dtype=torch.long))
-        else:
-            pass
+        padded = target_indices + [0] * (capacity - len(target_indices))
+        self.row_targets.copy_(torch.tensor(padded, dtype=torch.long, pin_memory=pin_memory), non_blocking=pin_memory)
 
     def apply(self, hidden_states: torch.Tensor, residual: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         return steer_rows(hidden_states, residual, self.direction_table, self.row_targets[: hidden_states.shape[0]])

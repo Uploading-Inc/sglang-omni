@@ -1270,7 +1270,10 @@ class Qwen3TTSTalker(Qwen3TTSPromptBuilderMixin, nn.Module):
             predictor_vocab_size,
         )
         if self.steering is not None:
-            self.steering.stage([int(sched_req.data.steer_target_index) for sched_req in requests])
+            self.steering.stage(
+                [int(sched_req.data.steer_target_index) for sched_req in requests],
+                pin_memory=is_pin_memory_available(self.steering.row_targets.device),
+            )
         else:
             pass
         self.sub_batch_size = batch_size
