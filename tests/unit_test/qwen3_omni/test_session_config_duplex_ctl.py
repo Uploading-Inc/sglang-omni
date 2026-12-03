@@ -44,8 +44,7 @@ def test_the_controller_gets_only_its_own_fields_and_reads_the_reply_on_feedback
     graph = ctl.session_graph()
     assert graph.reading_nodes("vad", SESSION_CONTROL) == ("turn_detection",)
     assert graph.reading_nodes("turn_detection", SESSION_CONTROL) == ("dialog",)
-    edges = graph.nodes["turn_detection"].edges()
-    assert "qwen_omni" in edges
+    assert "turn_detection" in graph.reading_nodes("qwen_omni", SESSION_CONTROL)    # turn.started / done / interrupted
 
 
 def test_the_class_resolves_by_name_and_as_a_variant() -> None:
