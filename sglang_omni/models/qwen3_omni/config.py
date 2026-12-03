@@ -18,6 +18,8 @@ from sglang_omni.config import (
     StageConfig,
 )
 from sglang_omni.config.session_audio import AudioSessionPipelineConfig, StageGroup
+from sglang_omni.models.turn_detection.node import SESSION_PORTS as TURN_DETECTION_PORTS
+from sglang_omni.models.turn_detection.node import TURN_DETECTION_STAGE
 from sglang_omni.models.qwen3_omni.session_node import SESSION_PORTS
 from sglang_omni.platforms import current_platform
 from sglang_omni.proto.session import GRAPH_INPUT
@@ -685,10 +687,57 @@ class Qwen3OmniSessionPipelineConfig(AudioSessionPipelineConfig):
             return ports
 
 
+# Uploading-Inc fork: the Session graph with an external duplex controller in the turn_detection slot.
+# The controller is Uploading-Inc/omni-pretrain's omni.serve.duplex_node (its src on PYTHONPATH where it is served).
+# Only the turn_detection stage's factory and its factory fields differ from Qwen3OmniSessionPipelineConfig: the stage's
+# name, process, ports and every other stage are the same, so a user config may set the factory's fields but, as for
+# every stage, not its factory_path.
+DUPLEX_CTL_FACTORY = "omni.serve.duplex_node.create_scheduler"
+
+
+class DuplexCtlFactoryArgs(FactoryArgs):
+    """The controller's own fields: its heads manifest, the §34 hybrid switch and its decision log."""
+
+    heads_path: str | None = None
+    hybrid: bool | None = None
+    decision_log: str | None = None
+    max_open_sessions: int | None = Field(default=None, ge=1)
+    max_concurrency: int | None = Field(default=None, ge=1)
+
+
+class DuplexCtlStageConfig(StageConfig):
+    factory: DuplexCtlFactoryArgs = Field(default_factory=DuplexCtlFactoryArgs)
+
+
+def duplex_ctl_stage() -> DuplexCtlStageConfig:
+    return DuplexCtlStageConfig(
+        name=TURN_DETECTION_STAGE,
+        process=TURN_DETECTION_STAGE,
+        terminal=True,
+        factory_path=DUPLEX_CTL_FACTORY,
+    )
+
+
+class Qwen3OmniDuplexCtlSessionPipelineConfig(Qwen3OmniSessionPipelineConfig):
+    """Qwen3-Omni over the Session API with the duplex controller as its turn_detection stage."""
+
+    stage_groups: ClassVar[tuple[StageGroup, ...]] = tuple(
+        StageGroup(lambda: [duplex_ctl_stage()], None, TURN_DETECTION_PORTS)
+        if any(s.name == TURN_DETECTION_STAGE for s in group.stages())
+        else group
+        for group in Qwen3OmniSessionPipelineConfig.stage_groups
+    )
+    stage_config_types: ClassVar[dict[str, type[StageConfig]]] = {
+        **Qwen3OmniSessionPipelineConfig.stage_config_types,
+        TURN_DETECTION_STAGE: DuplexCtlStageConfig,
+    }
+
+
 EntryClass = Qwen3OmniSpeechPipelineConfig
 
 Variants = {
     "session": Qwen3OmniSessionPipelineConfig,
+    "session-duplex-ctl": Qwen3OmniDuplexCtlSessionPipelineConfig,
     "text": Qwen3OmniPipelineConfig,
     "speech": Qwen3OmniSpeechPipelineConfig,
     "speech-colocated": Qwen3OmniSpeechColocatedPipelineConfig,
